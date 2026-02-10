@@ -1,0 +1,69 @@
+module TimeLockedDvP where
+
+import DA.Time
+import DA.Assert
+
+-- Regulated asset template (mock for institutional demo)
+template RegulatedAsset
+  with
+    issuer : Party
+    owner  : Party
+    symbol : Text
+    amount : Decimal
+  where
+    signatory issuer, owner
+
+    controller owner can
+      Transfer : ContractId RegulatedAsset
+        with
+          newOwner : Party
+        do
+          create this with owner = newOwner
+
+
+-- Central Bank Money (CBDC mock)
+template CentralBankMoney
+  with
+    centralBank : Party
+    owner       : Party
+    currency    : Text
+    amount      : Decimal
+  where
+    signatory centralBank, owner
+
+    controller owner can
+      Transfer : ContractId CentralBankMoney
+        with
+          newOwner : Party
+        do
+          create this with owner = newOwner
+
+
+-- ===========================
+-- Time-Locked Delivery vs Payment (DvP)
+-- ===========================
+
+template TimeLockedDvP
+  with
+    buyer      : Party
+    seller     : Party
+    asset      : ContractId RegulatedAsset
+    cash       : ContractId CentralBankMoney
+    unlockTime : Time
+  where
+    signatory buyer, seller
+
+    controller buyer, seller can
+
+      -- Atomic settlement after unlock time
+      Settle : ()
+        do
+          assertMsg "Settlement attempted before unlock time" (time >= unlockTime)
+
+          -- Transfer asset to buyer
+          exercise asset Transfer with newOwner = buyer
+
+          -- Transfer CBDC to seller
+          exercise cash Transfer with newOwner = seller
+
+          return ()
